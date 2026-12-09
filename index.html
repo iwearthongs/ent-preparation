@@ -36,6 +36,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .chip{border:1.5px solid #ffffff30;background:transparent;color:#fff;border-radius:999px;padding:9px 15px;min-height:44px;font-size:14px;font-weight:600}
 .chip[aria-pressed=true]{background:#5cc8e0;color:#062029;border-color:#5cc8e0}
 .chip .c{opacity:.6;font-weight:500;margin-left:4px}
+.secs{margin-top:-8px}.secs .chip{min-height:38px;padding:6px 12px;font-size:13px;border-style:dashed}
+.secs .chip[aria-pressed=true]{background:#e5b100;border-color:#e5b100;color:#2a1f00;border-style:solid}
 .sheet{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
 .sheet .lbl{font-size:13px;opacity:.85;margin:6px 4px 0 0;width:100%}
 .sheet.small .dot{width:34px;height:34px;font-size:12px}
@@ -59,6 +61,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
     <div id="qhead" hidden>
     <div class="combo">Комбинация: <b id="cname"></b><button id="chg">Сменить</button></div>
     <div class="chips" id="chips"></div>
+    <div class="chips secs" id="secchips" hidden></div>
     <div class="sheet" id="sheet"></div>
     <div class="bar"><span id="stat">0 из 0 решено</span><span id="timer" hidden></span><div class="meter"><i id="meter"></i></div><button class="ghost" id="newv" hidden>Новый вариант</button><button class="ghost" id="toSum">Итоги</button></div>
     </div>
@@ -131,6 +134,14 @@ kbd{font:600 12px "Golos Text",sans-serif;background:light-dark(#eef3f5,#1c2f39)
 .row .m i{display:block;height:100%;background:var(--ok)}
 .row .n{text-align:right;white-space:nowrap;color:var(--mute)}
 @media(max-width:600px){.kpis{grid-template-columns:1fr 1fr}}
+.weak{border:1.5px solid var(--partln);background:var(--partbg);border-radius:12px;padding:14px 16px;margin:6px 0 22px}
+.weak h3{margin:0 0 8px;font-size:16px}.weak ol{margin:0;padding-left:20px}.weak li{margin:6px 0}
+.weak li button,.srow button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:4px 10px;min-height:32px;font-size:13px;font-weight:600;margin-left:6px}
+.sgrp{margin:18px 0 6px;font-size:15px;color:var(--mute);font-weight:600}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;font-size:15px;padding:6px 0;border-bottom:1px solid var(--line)}
+.srow .m{grid-column:1/-1;height:7px;border-radius:9px;background:var(--line);overflow:hidden}.srow .m i{display:block;height:100%}
+.srow .n{text-align:right;white-space:nowrap;color:var(--mute);font-size:14px}
+.srow.none .n{font-style:italic}
 .start h2{margin:0 0 6px;font-size:clamp(24px,3.2vw,32px);line-height:1.1}
 .combos{display:grid;gap:14px;margin-top:20px}
 .cb{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:18px 20px}
@@ -169,12 +180,16 @@ const grade=(q,ans)=>{const c=new Set(corr(q)),a=new Set(ans);let e=0;c.forEach(
 const pts=q=>multi(q)?2:1;
 const got=(q,st)=>st==='ok'?pts(q):(st==='part'?1:0);
 const comboSubj=c=>[...(c.mandatory||[]),...(c.profile||[])];
+const SECS=window.SECTIONS||{};
+const secOf=q=>q.section||'Без раздела';
+const secIdx=q=>{const a=SECS[subjOf(q)]||[];const i=a.indexOf(secOf(q));return i<0?99:i};
 const need=(c,s)=>COUNTS[s]??((c.profile||[]).includes(s)?COUNTS.profile:10);
 const plural=n=>n%10===1&&n%100!==11?'вопрос':(n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'вопроса':'вопросов');
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const isCode=t=>/\n {2,}|print\s*\(|range\s*\(|<\w+[ >]|CREATE TABLE/.test(String(t||''));
 const fmt=ms=>{ms=Math.max(0,ms);const m=Math.floor(ms/60000);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
 
+let section='Все';
 let combo=null,mode='bank',ALL=[],subjects=[],subject='Все',list=[],idx=0,picked=[],view='start',mistakesMode=false,arm='';
 const exam=()=>combo?exams[combo.id]:null;
 const A=()=>mode==='exam'?(exam()?.answers||{}):bank;
@@ -206,21 +221,25 @@ function makeExam(c){
 }
 function build(){
   const order=comboSubj(combo);
-  ALL=mode==='exam'?(exam()?.ids||[]).map(i=>BYID.get(i)).filter(Boolean):ALLQ.filter(q=>order.includes(subjOf(q))).sort((a,b)=>order.indexOf(subjOf(a))-order.indexOf(subjOf(b)));
+  ALL=mode==='exam'?(exam()?.ids||[]).map(i=>BYID.get(i)).filter(Boolean):ALLQ.filter(q=>order.includes(subjOf(q))).sort((a,b)=>order.indexOf(subjOf(a))-order.indexOf(subjOf(b))||secIdx(a)-secIdx(b));
   subjects=['Все',...comboSubj(combo).filter(s=>ALL.some(q=>subjOf(q)===s))];
   if(!subjects.includes(subject))subject='Все';
-  const a=A();list=ALL.filter(q=>subject==='Все'||subjOf(q)===subject);
+  if(subject==='Все')section='Все';
+  const a=A();list=ALL.filter(q=>(subject==='Все'||subjOf(q)===subject)&&(section==='Все'||secOf(q)===section));
   if(mistakesMode)list=list.filter(q=>a[q.id]&&a[q.id].st&&a[q.id].st!=='ok');
   idx=Math.max(0,list.findIndex(q=>!a[q.id]));picked=[];
 }
-function enter(c,m){combo=c;mode=m;subject='Все';mistakesMode=false;view='quiz';arm='';build();render();window.scrollTo({top:0})}
+function enter(c,m){combo=c;mode=m;subject='Все';section='Все';mistakesMode=false;view='quiz';arm='';build();render();window.scrollTo({top:0})}
 
 function chips(){
   $('chips').innerHTML=subjects.map(s=>`<button class="chip" data-s="${esc(s)}" aria-pressed="${s===subject&&!mistakesMode}">${esc(s)}<span class="c">${s==='Все'?ALL.length:ALL.filter(q=>subjOf(q)===s).length}</span></button>`).join('')+(mistakesMode?`<button class="chip" aria-pressed="true" data-s="__m">Только ошибки ✕</button>`:'');
+  const sc=$('secchips'),inSub=ALL.filter(q=>subjOf(q)===subject),secs=(SECS[subject]||[]).filter(x=>inSub.some(q=>secOf(q)===x));
+  sc.hidden=subject==='Все'||secs.length<2;
+  sc.innerHTML=sc.hidden?'':[`<button class="chip" data-sec="Все" aria-pressed="${section==='Все'}">Все разделы</button>`,...secs.map(x=>`<button class="chip" data-sec="${esc(x)}" aria-pressed="${section===x}">${esc(x)}<span class="c">${inSub.filter(q=>secOf(q)===x).length}</span></button>`)].join('');
 }
 function sheet(){
   const a=A();let prev='',h='<span class="lbl">Бланк ответов</span>';
-  list.forEach((q,i)=>{const s=a[q.id];if(subject==='Все'&&!mistakesMode&&subjOf(q)!==prev&&subjects.length>2){prev=subjOf(q);h+=`<span class="lbl">${esc(prev)}</span>`}
+  list.forEach((q,i)=>{const s=a[q.id];const g=subject==='Все'?subjOf(q):secOf(q);if(!mistakesMode&&section==='Все'&&g!==prev&&(subject!=='Все'||subjects.length>2)){prev=g;h+=`<span class="lbl">${esc(prev)}</span>`}
     h+=`<button class="dot ${s?(s.st||'ans'):''} ${i===idx&&view==='quiz'?'cur':''}" data-i="${i}" aria-label="Вопрос ${i+1}">${i+1}</button>`});
   $('sheet').innerHTML=h;$('sheet').classList.toggle('small',list.length>40);
   const done=list.filter(q=>a[q.id]).length;
@@ -257,7 +276,7 @@ function start(){
     return `<div class="cb"><span class="nm">${esc(c.name)}</span>
     <span class="gr">Профильные: ${(c.profile||[]).map(s=>`<span class="pill">${esc(s)}</span>`).join('')}</span>
     ${(c.mandatory||[]).length?`<span class="gr">Обязательные: ${c.mandatory.map(s=>`<span class="pill m">${esc(s)}</span>`).join('')}</span>`:''}
-    <div class="modes">${ex}<button class="mode" data-act="bank" data-c="${i}"><b>Тренировка по банку</b><span>Все ${bn} ${plural(bn)}, проверка сразу после ответа</span></button></div></div>`}).join('')}</div></section>`;
+    <div class="modes">${ex}<button class="mode" data-act="bank" data-c="${i}"><b>Тренировка по банку</b><span>Все ${bn} ${plural(bn)}, проверка сразу после ответа; можно выбрать предмет и раздел</span></button><button class="mode" data-act="stats" data-c="${i}"><b>Что подтянуть</b><span>Статистика по разделам: где больше всего ошибок</span></button></div></div>`}).join('')}</div></section>`;
 }
 
 function quiz(){
@@ -284,7 +303,7 @@ function quiz(){
   if(open)act=`${last?`<button class="btn" id="fin">${arm==='fin'?'Точно завершить?':'Завершить вариант'}</button>`:`<button class="btn" id="next">Следующий →</button>`}`;
   else act=`${done?(mode==='bank'?`<button class="btn sec" id="retry">Решить заново</button>`:''):`<button class="btn" id="check" ${picked.length?'':'disabled'}>Проверить</button>`}${last?`<button class="btn ${done?'':'sec'}" id="toSum2">К итогам</button>`:`<button class="btn ${done?'':'sec'}" id="next">Следующий →</button>`}`;
   app.innerHTML=`<article class="card">
-    <div class="meta"><span>Вопрос <b>${idx+1}</b> из ${list.length}</span>${q.subject?`<span class="tag">${esc(q.subject)}</span>`:''}${q.topic?`<span class="tag">${esc(q.topic)}</span>`:''}${m?`<span class="tag">${mode==='exam'?'один или несколько ответов · 2 балла':'несколько ответов'}</span>`:''}${q.source&&!open?`<span class="tag">${esc(q.source)}</span>`:''}</div>
+    <div class="meta"><span>Вопрос <b>${idx+1}</b> из ${list.length}</span>${q.subject?`<span class="tag">${esc(q.subject)}</span>`:''}${q.section?`<span class="tag">${esc(q.section)}</span>`:''}${q.topic&&!open?`<span class="tag">${esc(q.topic)}</span>`:''}${m?`<span class="tag">${mode==='exam'?'один или несколько ответов · 2 балла':'несколько ответов'}</span>`:''}${q.source&&!open?`<span class="tag">${esc(q.source)}</span>`:''}</div>
     ${q.passage?`<p class="passage">${esc(q.passage)}</p>`:''}
     ${q.image?`<img class="qimg" src="${esc(q.image)}" alt="Иллюстрация к вопросу">`:''}
     <p class="q${isCode(q.question)?' code':''}">${esc(q.question)}</p>
@@ -315,9 +334,30 @@ function summary(){
     <div class="rows">${rows.map(s=>{const qs=ALL.filter(q=>subjOf(q)===s);
       if(mode==='exam'){const v=sc(qs),M=mx(qs);return `<div class="row"><span>${esc(s)}</span><span class="n">${v} из ${M} баллов</span><div class="m"><i style="width:${M?v/M*100:0}%"></i></div></div>`}
       const d=qs.filter(q=>a[q.id]),o=d.filter(q=>a[q.id].st==='ok').length;return `<div class="row"><span>${esc(s)}</span><span class="n">верно ${o} из ${d.length}</span><div class="m"><i style="width:${d.length?o/d.length*100:0}%"></i></div></div>`}).join('')}</div>
+    ${secReport()}
     <div class="act"><button class="btn" id="back">${mode==='exam'?'Смотреть разбор':'Продолжить'}</button>${bad+part+(mode==='exam'?none:0)?`<button class="btn sec" id="mist">Только ошибки (${bad+part+(mode==='exam'?none:0)})</button>`:''}${mode==='exam'?`<button class="btn sec" id="newv2">Новый вариант</button>`:`<button class="btn sec" id="reset">${arm==='reset'?'Точно стереть все ответы?':'Сбросить ответы'}</button>`}<button class="btn sec" id="home">К выбору режима</button></div></article>`;
 }
 
+function statsAns(){if(mode==='exam')return A();const e=exam(),m={};if(e&&e.finished)for(const k in e.answers)if(e.answers[k].ans.length)m[k]=e.answers[k];return Object.assign(m,bank)}
+function secReport(){
+  const a=statsAns(),rows=[];
+  for(const s of [...new Set(ALL.map(subjOf))]){
+    const own=[...new Set(ALL.filter(q=>subjOf(q)===s).map(secOf))],ord=[...(SECS[s]||[]),...own.filter(x=>!(SECS[s]||[]).includes(x))];
+    for(const x of ord){const qs=ALL.filter(q=>subjOf(q)===s&&secOf(q)===x);if(!qs.length)continue;
+      const g=qs.filter(q=>a[q.id]&&a[q.id].st),sc=g.reduce((n,q)=>n+(a[q.id].st==='ok'?1:a[q.id].st==='part'?.5:0),0);
+      rows.push({s,x,total:qs.length,done:g.length,pct:g.length?Math.round(sc/g.length*100):null})}}
+  const weak=rows.filter(r=>r.done>=2&&r.pct<75).sort((p,q)=>p.pct-q.pct||q.done-p.done).slice(0,5);
+  const col=p=>p==null?'var(--line)':p<50?'var(--bad)':p<75?'var(--gold)':'var(--ok)';
+  const tb=r=>`<button data-train="${esc(r.s)}|${esc(r.x)}">Тренировать</button>`;
+  let h='';
+  if(weak.length)h+=`<div class="weak"><h3>Что подтянуть в первую очередь</h3><ol>${weak.map(r=>`<li><b>${esc(r.x)}</b> — ${esc(r.s)}: ${r.pct}% верно (решено ${r.done})${tb(r)}</li>`).join('')}</ol></div>`;
+  else if(rows.some(r=>r.done>=2))h+=`<div class="weak" style="border-color:var(--okln);background:var(--okbg)"><h3>Слабых разделов пока нет</h3>Во всех разделах, где решено хотя бы 2 вопроса, не меньше 75% верных ответов.</div>`;
+  h+=`<h3 style="margin:22px 0 4px;font-size:16px">По разделам</h3><p class="hint" style="margin:0 0 4px">Процент верных среди решённых вопросов раздела${mode==='bank'?' (учитываются тренировка и последний завершённый вариант)':''}.</p>`;
+  let prev='';
+  for(const r of rows){if(r.s!==prev){prev=r.s;h+=`<div class="sgrp">${esc(r.s)}</div>`}
+    h+=`<div class="srow ${r.done?'':'none'}"><span>${esc(r.x)}${tb(r)}</span><span class="n">${r.done?`${r.pct}% · решено ${r.done} из ${r.total}`:`не решено · ${r.total} вопр.`}</span><div class="m"><i style="width:${r.pct??0}%;background:${col(r.pct)}"></i></div></div>`}
+  return h;
+}
 function finishExam(){
   const e=exam();let sum=0,max=0;
   for(const q of ALL){const s=e.answers[q.id]||{ans:[]};s.st=s.ans.length?grade(q,s.ans):'bad';e.answers[q.id]=s;sum+=got(q,s.st);max+=pts(q)}
@@ -339,10 +379,13 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('button');if(!t)return;
   if(t.dataset.act){const i=+t.dataset.c,c=COMBOS[i];
     if(t.dataset.act==='bank')return enter(c,'bank');
+    if(t.dataset.act==='stats'){enter(c,'bank');view='sum';render();return}
     if(t.dataset.act==='cont'){combo=c;mode='exam';return enter(c,'exam')}
     if(t.dataset.act==='exam'){const e=exams[c.id];const go2=()=>{makeExam(c);enter(c,'exam')};if(e&&!e.finished&&Object.keys(e.answers).length)return armed('new'+i,go2);return go2()}
   }
-  if(t.dataset.s){mistakesMode=false;if(t.dataset.s!=='__m')subject=t.dataset.s;view='quiz';build();render();return}
+  if(t.dataset.train){const [s1,x1]=t.dataset.train.split('|');mode='bank';subject=s1;section=x1;mistakesMode=false;arm='';view='quiz';build();render();toCard();return}
+  if(t.dataset.sec){section=t.dataset.sec;mistakesMode=false;view='quiz';build();render();return}
+  if(t.dataset.s){mistakesMode=false;if(t.dataset.s!=='__m'){subject=t.dataset.s;section='Все'}view='quiz';build();render();return}
   if(t.dataset.i){go(+t.dataset.i);return}
   if(t.dataset.k){pick(t.dataset.k);return}
   switch(t.id){
